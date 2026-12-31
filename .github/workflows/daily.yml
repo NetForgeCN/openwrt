@@ -1,11 +1,11 @@
 name: Daily firmware
 
-# Runs 30 minutes after buddycompile's Refresh pins (UTC 02:17 -> 02:47,
-# Beijing 10:47). Always builds from buddycompile's latest main: its
+# Runs 1 hour after buddycompile's Refresh pins (UTC 18:00 -> 19:00,
+# Beijing 02:00 -> 03:00). Always builds from buddycompile's latest main: its
 # configs/user.config, pins, package snapshots and build scripts.
 on:
   schedule:
-    - cron: '47 2 * * *'
+    - cron: '0 19 * * *'
   workflow_dispatch:
 
 permissions:
