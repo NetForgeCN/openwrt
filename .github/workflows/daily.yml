@@ -246,9 +246,11 @@ jobs:
             gh release upload "$tag" ../release/* --repo "$GITHUB_REPOSITORY" --clobber
             gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --notes-file "$RUNNER_TEMP/notes.md"
           else
+            # Do not pass --target: GitHub requires `workflows: write` when
+            # target_commitish is set on a commit that touches .github/workflows/,
+            # and GITHUB_TOKEN can never have that permission.
             gh release create "$tag" ../release/* \
               --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" \
               --title "$tag" \
               --notes-file "$RUNNER_TEMP/notes.md"
           fi
