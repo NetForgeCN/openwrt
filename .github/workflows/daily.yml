@@ -1,8 +1,9 @@
 name: Daily firmware
 
 # Runs 1 hour after buddycompile's Refresh pins (UTC 18:00 -> 19:00,
-# Beijing 02:00 -> 03:00). Always builds from buddycompile's latest main: its
-# configs/user.config, pins, package snapshots and build scripts.
+# Beijing 02:00 -> 03:00). Scheduled runs wait for the latest Refresh pins
+# result and fail fast if it failed. Always builds from buddycompile's latest
+# main: its configs/user.config, pins, package snapshots and build scripts.
 on:
   schedule:
     - cron: '0 19 * * *'
@@ -28,6 +29,30 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: 确认 buddycompile pin 刷新结果
+        if: github.event_name == 'schedule'
+        run: |
+          set -eu
+          for attempt in $(seq 1 40); do
+            run=$(gh api 'repos/NetForgeCN/buddycompile/actions/workflows/pin.yml/runs?per_page=1' \
+              --jq '.workflow_runs[0] | {id, status, conclusion}')
+            state=$(printf '%s\n' "$run" | jq -r .status)
+            id=$(printf '%s\n' "$run" | jq -r .id)
+            if [ "$state" = "completed" ]; then
+              conclusion=$(printf '%s\n' "$run" | jq -r '.conclusion // ""')
+              if [ "$conclusion" != "success" ]; then
+                echo "::error:: buddycompile Refresh pins #$id 结论为 $conclusion，停止构建"
+                exit 1
+              fi
+              echo "buddycompile Refresh pins #$id 已成功"
+              exit 0
+            fi
+            echo "buddycompile Refresh pins #$id 仍在 $state，等待 30s（$attempt/40）"
+            sleep 30
+          done
+          echo "::error:: 等待 buddycompile Refresh pins 超时（20 分钟）"
+          exit 1
 
       - name: 拉取 buddycompile 工具包
         id: kit
@@ -257,6 +282,7 @@ jobs:
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json url --jq '"published " + .url'
 
       - name: 清理 7 天前的 Release
+        continue-on-error: true
         run: |
           set -eu
           cutoff=$(date -u -d '7 days ago' +%s)
@@ -268,7 +294,10 @@ jobs:
             | while read -r old; do
                 [ -n "$old" ] || continue
                 echo "删除过期 Release：$old"
-                gh release delete "$old" --repo "$GITHUB_REPOSITORY" -y
+                if ! gh release delete "$old" --repo "$GITHUB_REPOSITORY" -y; then
+                  echo "::warning:: 无法删除过期 Release $old"
+                  continue
+                fi
                 gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$old" || true
               done
 
